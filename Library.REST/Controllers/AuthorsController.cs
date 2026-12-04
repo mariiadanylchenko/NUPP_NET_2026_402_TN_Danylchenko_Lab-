@@ -1,5 +1,6 @@
 using Library.Common.Services;
 using Library.REST.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using InfraModels = Library.Infrastructure.Models;
 
@@ -47,8 +48,9 @@ public class AuthorsController : ControllerBase
         }
     }
 
-    // POST api/authors — 201 Created
+    // POST api/authors — тільки Librarian або Admin
     [HttpPost]
+    [Authorize(Roles = Roles.LibrarianOrAdmin)]
     public async Task<ActionResult<AuthorModel>> Create([FromBody] CreateAuthorModel dto)
     {
         var author = new InfraModels.AuthorModel
@@ -66,8 +68,9 @@ public class AuthorsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = author.GuidId }, MapToRest(author));
     }
 
-    // PUT api/authors/{id}
+    // PUT api/authors/{id} — тільки Librarian або Admin
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.LibrarianOrAdmin)]
     public async Task<IActionResult> Update(Guid id, [FromBody] AuthorModel dto)
     {
         if (id != dto.Id) return BadRequest("Id у маршруті та тілі запиту не збігаються.");
@@ -92,8 +95,9 @@ public class AuthorsController : ControllerBase
         }
     }
 
-    // DELETE api/authors/{id}
+    // DELETE api/authors/{id} — тільки Admin
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> Delete(Guid id)
     {
         try
