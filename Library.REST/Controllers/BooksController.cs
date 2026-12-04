@@ -1,8 +1,10 @@
 using Library.Common.Services;
 using Library.REST.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using InfraModels = Library.Infrastructure.Models;
 using Library.Infrastructure.Repositories;
+using static Library.REST.Roles;
 
 namespace Library.REST.Controllers;
 
@@ -55,8 +57,9 @@ public class BooksController : ControllerBase
         }
     }
 
-    // POST api/books — 201 Created
+    // POST api/books — тільки Librarian або Admin
     [HttpPost]
+    [Authorize(Roles = Roles.LibrarianOrAdmin)]
     public async Task<ActionResult<BookModel>> Create([FromBody] CreateBookModel dto)
     {
         var authors = await _authorRepo.GetAllAsync();
@@ -82,8 +85,9 @@ public class BooksController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = book.GuidId }, MapToRest(book));
     }
 
-    // PUT api/books/{id}
+    // PUT api/books/{id} — тільки Librarian або Admin
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.LibrarianOrAdmin)]
     public async Task<IActionResult> Update(Guid id, [FromBody] BookModel dto)
     {
         if (id != dto.Id) return BadRequest("Id у маршруті та тілі запиту не збігаються.");
@@ -116,8 +120,9 @@ public class BooksController : ControllerBase
         }
     }
 
-    // DELETE api/books/{id}
+    // DELETE api/books/{id} — тільки Admin
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> Delete(Guid id)
     {
         try

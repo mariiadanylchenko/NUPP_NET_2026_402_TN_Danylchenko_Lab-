@@ -1,10 +1,11 @@
 using Library.Infrastructure.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Library.Infrastructure;
 
-// EF Core контекст бібліотечної системи (SQLite)
-public class LibraryContext : DbContext
+// EF Core контекст бібліотечної системи з підтримкою Identity
+public class LibraryContext : IdentityDbContext<LibraryUser>
 {
     public DbSet<PersonModel> Persons => Set<PersonModel>();
     public DbSet<AuthorModel> Authors => Set<AuthorModel>();

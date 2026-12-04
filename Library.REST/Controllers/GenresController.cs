@@ -1,5 +1,6 @@
 using Library.Common.Services;
 using Library.REST.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using InfraModels = Library.Infrastructure.Models;
 
@@ -47,8 +48,9 @@ public class GenresController : ControllerBase
         }
     }
 
-    // POST api/genres — 201 Created
+    // POST api/genres — тільки Librarian або Admin
     [HttpPost]
+    [Authorize(Roles = Roles.LibrarianOrAdmin)]
     public async Task<ActionResult<GenreModel>> Create([FromBody] CreateGenreModel dto)
     {
         var genre = new InfraModels.GenreModel
@@ -62,8 +64,9 @@ public class GenresController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = genre.GuidId }, MapToRest(genre));
     }
 
-    // PUT api/genres/{id}
+    // PUT api/genres/{id} — тільки Librarian або Admin
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.LibrarianOrAdmin)]
     public async Task<IActionResult> Update(Guid id, [FromBody] GenreModel dto)
     {
         if (id != dto.Id) return BadRequest("Id у маршруті та тілі запиту не збігаються.");
@@ -84,8 +87,9 @@ public class GenresController : ControllerBase
         }
     }
 
-    // DELETE api/genres/{id}
+    // DELETE api/genres/{id} — тільки Admin
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> Delete(Guid id)
     {
         try
