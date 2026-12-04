@@ -1,6 +1,11 @@
 using Library.Common.Extensions;
 using Library.Common.Models;
 using Library.Common.Services;
+using Library.Infrastructure;
+using Library.Infrastructure.Models;
+using Library.Infrastructure.Repositories;
+using Library.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -144,5 +149,170 @@ var consumer = Task.Run(() =>
 });
 
 await Task.WhenAll(producer, consumer);
+
+// ============================================================
+// ЛАБ 3 — ENTITY FRAMEWORK CORE + SQLITE
+// ============================================================
+Console.WriteLine("\n=== Лабораторна робота №3: Entity Framework Core + SQLite ===\n");
+
+// ініціалізуємо контекст EF (SQLite: library.db)
+await using var context = new LibraryContext();
+
+// створити таблиці якщо ще не існують (міграція вже виконана, але для надійності)
+await context.Database.EnsureCreatedAsync();
+
+// ---- 1. Налаштування репозиторіїв і сервісу ----
+var bookRepo      = new Repository<BookModel>(context);
+var authorRepo    = new Repository<AuthorModel>(context);
+var genreRepo     = new Repository<GenreModel>(context);
+var readerRepo    = new Repository<ReaderModel>(context);
+var borrowRepo    = new Repository<BorrowRecordModel>(context);
+var dbBookService = new CrudServiceRepository<BookModel>(bookRepo);
+
+Console.WriteLine("--- Створення авторів, жанрів і книг у БД ---");
+
+// один-до-багатьох: автор → книги
+var dbAuthor = new AuthorModel
+{
+    GuidId    = Guid.NewGuid(),
+    FirstName = "Іван",
+    LastName  = "Франко",
+    Email     = "franko@lib.ua",
+    Pseudonym = "Каменяр",
+    BirthYear = 1856,
+    Biography = "Видатний письменник і поет."
+};
+await authorRepo.AddAsync(dbAuthor);
+Console.WriteLine($"Додано автора: {dbAuthor.FirstName} {dbAuthor.LastName} (Id={dbAuthor.Id})");
+
+// один-до-багатьох: жанр → книги
+var dbGenre = new GenreModel
+{
+    GuidId      = Guid.NewGuid(),
+    Name        = "Класика",
+    Description = "Українська класична література"
+};
+await genreRepo.AddAsync(dbGenre);
+Console.WriteLine($"Додано жанр: {dbGenre.Name} (Id={dbGenre.Id})");
+
+// створення книг через CrudServiceRepository
+var dbBook1 = new BookModel
+{
+    GuidId        = Guid.NewGuid(),
+    Title         = "Захар Беркут",
+    Isbn          = "978-966-01-9001",
+    PublishedYear = 1883,
+    Price         = 175.00,
+    AuthorId      = dbAuthor.Id,
+    GenreId       = dbGenre.Id
+};
+var dbBook2 = new BookModel
+{
+    GuidId        = Guid.NewGuid(),
+    Title         = "Лис Микита",
+    Isbn          = "978-966-01-9002",
+    PublishedYear = 1890,
+    Price         = 140.50,
+    AuthorId      = dbAuthor.Id,
+    GenreId       = dbGenre.Id
+};
+var dbBook3 = new BookModel
+{
+    GuidId        = Guid.NewGuid(),
+    Title         = "Борислав сміється",
+    Isbn          = "978-966-01-9003",
+    PublishedYear = 1882,
+    Price         = 155.00,
+    AuthorId      = dbAuthor.Id,
+    GenreId       = dbGenre.Id
+};
+
+await dbBookService.CreateAsync(dbBook1);
+await dbBookService.CreateAsync(dbBook2);
+await dbBookService.CreateAsync(dbBook3);
+Console.WriteLine($"Додано {3} книги у БД.");
+
+// ---- 2. Читання всіх книг з БД ----
+Console.WriteLine("\n--- Усі книги у базі даних ---");
+var allDbBooks = await dbBookService.ReadAllAsync();
+foreach (var b in allDbBooks)
+    Console.WriteLine($"  [{b.Id}] \"{b.Title}\" — {b.Price:F2} грн ({b.PublishedYear})");
+
+// ---- 3. Оновлення ціни книги ----
+Console.WriteLine("\n--- Оновлення ціни \"Лис Микита\" ---");
+dbBook2.Price = 199.99;
+await dbBookService.UpdateAsync(dbBook2);
+Console.WriteLine($"Нова ціна: {dbBook2.Price:F2} грн");
+
+// ---- 4. Видалення книги ----
+Console.WriteLine("\n--- Видалення \"Борислав сміється\" ---");
+await dbBookService.RemoveAsync(dbBook3);
+var afterDelete = await dbBookService.ReadAllAsync();
+Console.WriteLine($"Книг після видалення: {afterDelete.Count()}");
+
+// ---- 5. Один-до-одного: читач → бібліотечний квиток ----
+Console.WriteLine("\n--- Один-до-одного: читач + бібліотечний квиток ---");
+
+var dbReader = new ReaderModel
+{
+    GuidId            = Guid.NewGuid(),
+    FirstName         = "Оксана",
+    LastName          = "Коваль",
+    Email             = "oksana@mail.ua",
+    MembershipDate    = DateTime.Now,
+    BorrowedBooksCount = 0
+};
+await readerRepo.AddAsync(dbReader);
+
+var dbCard = new LibraryCardModel
+{
+    CardNumber  = "LIB-DB-001",
+    IssuedDate  = DateTime.Now,
+    ReaderId    = dbReader.Id
+};
+await context.LibraryCards.AddAsync(dbCard);
+await context.SaveChangesAsync();
+
+Console.WriteLine($"Читача створено: {dbReader.FirstName} {dbReader.LastName} (Id={dbReader.Id})");
+Console.WriteLine($"Квиток видано: {dbCard.CardNumber} (ReaderId={dbCard.ReaderId})");
+
+// ---- 6. Багато-до-багатьох: запис про позику книги ----
+Console.WriteLine("\n--- Багато-до-багатьох: читач бере книгу ----");
+
+var dbBorrow = new BorrowRecordModel
+{
+    BookId       = dbBook1.Id,
+    ReaderId     = dbReader.Id,
+    BorrowedDate = DateTime.Now,
+    ReturnedDate = null
+};
+await borrowRepo.AddAsync(dbBorrow);
+Console.WriteLine($"Запис про позику: читач Id={dbBorrow.ReaderId} взяв книгу Id={dbBorrow.BookId}");
+
+// ---- 7. Include: читання пов'язаних даних ----
+Console.WriteLine("\n--- Include: книги з авторами та жанрами ---");
+var booksWithDetails = await context.Books
+    .Include(b => b.Author)
+    .Include(b => b.Genre)
+    .ToListAsync();
+
+foreach (var b in booksWithDetails)
+    Console.WriteLine($"  \"{b.Title}\" — автор: {b.Author.FirstName} {b.Author.LastName}, жанр: {b.Genre.Name}");
+
+Console.WriteLine("\n--- Include: читач з квитком та записами позик ---");
+var readerWithCard = await context.Readers
+    .Include(r => r.LibraryCard)
+    .Include(r => r.BorrowRecords)
+        .ThenInclude(br => br.Book)
+    .FirstOrDefaultAsync(r => r.Id == dbReader.Id);
+
+if (readerWithCard is not null)
+{
+    Console.WriteLine($"  Читач: {readerWithCard.FirstName} {readerWithCard.LastName}");
+    Console.WriteLine($"  Квиток: {readerWithCard.LibraryCard?.CardNumber ?? "немає"}");
+    Console.WriteLine($"  Позик: {readerWithCard.BorrowRecords.Count}");
+    foreach (var br in readerWithCard.BorrowRecords)
+        Console.WriteLine($"    → \"{br.Book.Title}\" від {br.BorrowedDate:d}");
+}
 
 Console.WriteLine("\n=== Кінець програми ===");
